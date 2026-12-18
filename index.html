@@ -1107,12 +1107,6 @@ function resync() {
 window.addEventListener("pageshow", e => { if (e.persisted) resync(); });
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") resync(); });
 handleHash();
-// 電波が届かない場所でも、一度開いたことがあればページを表示できるようにする（sw.js）
-try {
-  if ("serviceWorker" in navigator && location.protocol === "https:") {
-    window.addEventListener("load", () => { navigator.serviceWorker.register("sw.js").catch(() => {}); });
-  }
-} catch (e) { /* 無視 */ }
 </script>
 </body>
 </html>
