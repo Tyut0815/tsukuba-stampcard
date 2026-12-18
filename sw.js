@@ -26,13 +26,16 @@ self.addEventListener("fetch", e => {
   const scopePath = new URL(self.registration.scope).pathname;
   if (path !== scopePath && path !== scopePath + "index.html") return;
   e.respondWith((async () => {
+    let saveDone = Promise.resolve();
     const net = fetch(req).then(res => {
       if (res && res.ok && res.type === "basic") {
         const copy = res.clone();
-        caches.open(CACHE).then(c => c.put(PAGE_KEY, copy)).catch(() => {});
+        saveDone = caches.open(CACHE).then(c => c.put(PAGE_KEY, copy)).catch(() => {});
       }
       return res;
     });
+    // 保存分を先に返しても、最新版の保存が終わるまで止めさせない
+    e.waitUntil(net.then(() => saveDone, () => {}));
     const timeout = new Promise(resolve => setTimeout(() => resolve("timeout"), 5000));
     try {
       const first = await Promise.race([net, timeout]);
