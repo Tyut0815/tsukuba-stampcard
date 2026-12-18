@@ -5,7 +5,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>電子スタンプラリー</title>
-<link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@400;700;800&display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<!-- 電波が弱くても画面が出るよう、フォントは表示をじゃましない読み込み方にする -->
+<link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@400;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 <style>
 :root{
   --paper:#fbf1dc; --card:#fffaf0; --ink:#1b2a4a; --ink2:#46526e;
@@ -154,7 +157,7 @@ footer{text-align:center;margin-top:18px;color:var(--ink2);font-size:.8rem}
 .dialog{background:var(--card);border:3px solid var(--ink);border-radius:20px;padding:18px;width:100%;max-width:400px;max-height:calc(100vh - 32px);max-height:calc(100dvh - 32px);overflow:auto;box-shadow:0 6px 0 var(--ink);animation:dlgIn .22s ease-out}
 .dialog:focus{outline:none}
 .form .desc{margin:0 0 8px}
-.form .desc.one{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.form .desc.one{overflow-wrap:anywhere}
 .form .lbl{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .form .msg{min-height:0;margin-top:6px}
 .form .msg:empty{display:none}
@@ -258,6 +261,7 @@ const CONFIG = {
   //  place   : 場所の説明
   //  hint    : ヒントや説明文
   //  keyword : 合言葉（掲示に書いておく言葉。ひらがな・カタカナどちらで入力してもOK）
+  //            読みがなでも受け付けたいときは ["性格診断", "せいかくしんだん"] のように並べて書けます
   //  token   : QRコード用の合言葉。QRコードのURLは「このページのURL#token」にします
   //            例）https://example.com/stamp/index.html#k7m2qx
   spots: [
@@ -364,8 +368,31 @@ function loadState() {
   }
   return st;
 }
-function save() {
+/* 別のタブ（QRコードを別アプリで読んで開いたタブ等）が保存した記録を取りこむ。
+   スマホでは裏のタブに更新の知らせが届かないことがあるので、書きこむ前に必ず合わせる。
+   ・参加番号が同じ：スタンプは両方を残す（早いほうの時刻）。送信・景品などの記録も残す
+   ・参加番号がちがう：別のタブで係員がリセットしたので、保存されている方を正とする */
+function syncFromStorage() {
   if (!storageOk) return;
+  let raw = null;
+  try { raw = window.localStorage.getItem(CONFIG.storageKey); } catch (e) { return; }
+  if (!raw) return;
+  let s = null;
+  try { s = JSON.parse(raw); } catch (e) { return; }
+  if (!s || typeof s !== "object" || typeof s.pid !== "string") return;
+  if (s.pid !== state.pid) { state = loadState(); return; }
+  if (s.stamps && typeof s.stamps === "object") {
+    Object.keys(s.stamps).forEach(id => {
+      const t = s.stamps[id];
+      if (isNum(t) && (!isNum(state.stamps[id]) || t < state.stamps[id])) state.stamps[id] = t;
+    });
+  }
+  ["submittedAt", "prizeAt", "earlyOpenAt"].forEach(k => { if (isNum(s[k]) && !isNum(state[k])) state[k] = s[k]; });
+}
+/* force=true はリセットのときだけ（保存済みの記録と合わせずに上書きする） */
+function save(force) {
+  if (!storageOk) return;
+  if (!force) { try { syncFromStorage(); } catch (e) { /* 無視 */ } }
   try { window.localStorage.setItem(CONFIG.storageKey, JSON.stringify(state)); }
   catch (e) { storageOk = false; }
 }
@@ -616,10 +643,7 @@ function clearHash() {
 }
 function acquire(spot, viaUrl) {
   // 別タブで押したスタンプを取りこぼさないよう、保存済みの記録と合わせる
-  try {
-    const fresh = loadState();
-    if (fresh && fresh.stamps) Object.keys(fresh.stamps).forEach(k => { if (!state.stamps[k]) state.stamps[k] = fresh.stamps[k]; });
-  } catch (e) { /* 無視 */ }
+  try { syncFromStorage(); } catch (e) { /* 無視 */ }
   if (state.stamps[spot.id]) { showAlready(spot); return; }
   state.stamps[spot.id] = Date.now();
   save();
@@ -820,7 +844,7 @@ function openWordModal(spot) {
     desc: "掲示されている合言葉を入力してね。", oneLine: true,
     label: "合言葉", lockKey: "spot:" + spot.id, submitLabel: "スタンプを押す",
     wrongMsg: "合言葉がちがいます。もう一度確認してね",
-    check: v => norm(v) === norm(spot.keyword),
+    check: v => [].concat(spot.keyword).some(k => k != null && norm(k) !== "" && norm(v) === norm(k)),
     onSuccess: () => acquire(spot)
   });
 }
@@ -837,9 +861,8 @@ function askPin(purpose) {
     wrongMsg: "PINがちがいます",
     check: v => v.normalize("NFKC").trim() === String(CONFIG.staffPin),
     onSuccess: h => {
-      if (prize) { state.prizeAt = Date.now(); }
-      else { state = freshState(); }
-      save();
+      if (prize) { syncFromStorage(); if (!isNum(state.prizeAt)) state.prizeAt = Date.now(); save(); }
+      else { state = freshState(); save(true); }
       h.close({ restore: false });
       render();
       window.scrollTo(0, 0);
@@ -959,7 +982,7 @@ function confirmSubmit() {
     buttons: [
       { label: "まだ送っていない", kind: "secondary" },
       { label: "送信しました", kind: "primary", onClick: h => {
-          state.submittedAt = Date.now(); save();
+          syncFromStorage(); if (!isNum(state.submittedAt)) state.submittedAt = Date.now(); save();
           h.close({ restore: false });
           render();
           if (isComplete()) { window.scrollTo(0, 0); focusFallback(); }
@@ -983,7 +1006,7 @@ function renderMission() {
       sec.append(
         el("p", { text: "スタンプが全部そろう前に、先に感想文を書くこともできます（任意）。" }),
         el("button", { type: "button", class: "btn secondary block", text: "今すぐ感想文を書く", onclick: () => {
-          state.earlyOpenAt = Date.now(); save(); render();
+          syncFromStorage(); if (!isNum(state.earlyOpenAt)) state.earlyOpenAt = Date.now(); save(); render();
           const h = $("#final-h");
           if (h) { h.setAttribute("tabindex", "-1"); try { h.focus({ preventScroll: true }); h.scrollIntoView({ block: "start" }); } catch (e) {} }
         } }));
@@ -1074,7 +1097,22 @@ window.addEventListener("storage", e => {
   state = loadState();
   render();
 });
+// 戻る操作で前の画面がそのまま出たときや、別アプリから戻ってきたときに、最新の記録を読み直す
+function resync() {
+  if (!storageOk) return;
+  const before = JSON.stringify(state);
+  try { syncFromStorage(); } catch (e) { return; }
+  if (JSON.stringify(state) !== before) { save(); render(); }
+}
+window.addEventListener("pageshow", e => { if (e.persisted) resync(); });
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") resync(); });
 handleHash();
+// 電波が届かない場所でも、一度開いたことがあればページを表示できるようにする（sw.js）
+try {
+  if ("serviceWorker" in navigator && location.protocol === "https:") {
+    window.addEventListener("load", () => { navigator.serviceWorker.register("sw.js").catch(() => {}); });
+  }
+} catch (e) { /* 無視 */ }
 </script>
 </body>
 </html>
