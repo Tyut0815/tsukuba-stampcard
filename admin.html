@@ -63,7 +63,7 @@ details.help summary{cursor:pointer;font-weight:700}
   #editor,#status{display:none!important}
   #posters{display:block}
 }
-.poster{width:190mm;height:276mm;page-break-after:always;break-after:page;display:flex;flex-direction:column;align-items:center;text-align:center;color:#111;overflow:hidden;font-family:"Hiragino Maru Gothic ProN","Hiragino Kaku Gothic ProN","Yu Gothic","Meiryo",sans-serif}
+.poster{width:190mm;height:268mm;page-break-after:always;break-after:page;display:flex;flex-direction:column;align-items:center;text-align:center;color:#111;overflow:hidden;font-family:"Hiragino Maru Gothic ProN","Hiragino Kaku Gothic ProN","Yu Gothic","Meiryo",sans-serif}
 .poster:last-child{page-break-after:auto;break-after:auto}
 .poster .band{width:100%;color:#fff;padding:5mm 6mm;border-radius:4mm;font-weight:800;font-size:15pt;line-height:1.35;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .poster .no{margin-top:7mm;font-size:20pt;font-weight:800}
@@ -88,10 +88,12 @@ details.help summary{cursor:pointer;font-weight:700}
     <div class="btns">
       <button type="button" id="btn-open">管理用控えファイルを開く</button>
       <button type="button" id="btn-load-public">いま公開中の設定を読み込む</button>
+      <button type="button" id="btn-next">次の催し用にする（保存名とQRを一括で更新）</button>
       <button type="button" id="btn-new" class="danger">新しく作る（入力中の内容は消えます）</button>
+      <button type="button" id="btn-clear" class="danger">このPCの一時保存を消す</button>
       <input type="file" id="file-open" accept=".json,application/json" class="vh" tabindex="-1" aria-hidden="true">
     </div>
-    <p class="note">入力した内容はこのブラウザに自動で一時保存されます。別のパソコンで続きを編集するときは「管理用控え」を保存して持っていってください。</p>
+    <p class="note">入力した内容はこのブラウザに自動で一時保存されます（合言葉・PINも入ります）。共用のパソコンでは、終わったら「このPCの一時保存を消す」を押してください。別のパソコンで続きを編集するときは「管理用控え」を保存して持っていってください。</p>
   </section>
 
   <section class="card" aria-labelledby="h-basic">
@@ -183,7 +185,7 @@ details.help summary{cursor:pointer;font-weight:700}
   </section>
 </div>
 
-<div id="status" role="region" aria-label="設定の点検結果"><div class="in" id="status-in"></div></div>
+<div id="status" role="region" aria-label="設定の点検結果"><div class="in" id="status-in" aria-live="polite"></div></div>
 <div id="posters" aria-hidden="true"></div>
 
 <script src="js/common.js"></script>
@@ -191,8 +193,10 @@ details.help summary{cursor:pointer;font-weight:700}
 <script>
 "use strict";
 const SC = window.StampCommon;
-const DRAFT_KEY = "stamprally:admin-draft";
-const PREVIEW_KEY = "stamprally:preview-config";
+// 同じ github.io の別のリポジトリ（別のラリー）と混ざらないよう、フォルダごとに名前を分ける
+const DIR = location.pathname.replace(/[^/]*$/, "");
+const DRAFT_KEY = "stamprally:admin-draft:" + DIR;
+const PREVIEW_KEY = "stamprally:preview-config:" + DIR;
 const ADMIN_FORMAT = "stamp-rally-admin/1";
 const $ = (s, r) => (r || document).querySelector(s);
 const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
@@ -224,11 +228,12 @@ function defaultPublicUrl() {
     return location.href.split("#")[0].split("?")[0].replace(/[^/]*$/, "");
   } catch (e) { return ""; }
 }
+/* スポットIDは記録の目印。消したスポットのIDを使い回さないよう、毎回ランダムに作る */
 function nextSpotId(spots) {
   const used = new Set(spots.map(s => s.id));
-  let n = spots.length + 1;
-  while (used.has("s" + n)) n++;
-  return "s" + n;
+  let id;
+  do { id = "s" + SC.genToken().slice(0, 6); } while (used.has(id));
+  return id;
 }
 function newSpot(spots) {
   return { id: nextSpotId(spots), name: "", place: "", hint: "", keywords: [], token: SC.genToken() };
@@ -267,6 +272,7 @@ function toModel(obj) {
   const fi = obj.finish || {};
   m.finish = { showText: str(fi.showText, 60) || SC.DEFAULTS.finish.showText, prize: bool(fi.prize, true) };
   if (/^[A-Za-z0-9]{8,64}$/.test(String(obj.salt || ""))) m.salt = obj.salt;
+  m.secretsReset = obj.secretsReset === true;
   if (obj.staffPin != null) m.staffPin = str(obj.staffPin, 20);
   else if (obj.staffPinHash) lost = true;
   if (obj.format === ADMIN_FORMAT) {
@@ -291,11 +297,19 @@ function toModel(obj) {
     m.spots.push(s);
   });
   if (!m.spots.length) m.spots.push(newSpot(m.spots));
-  return { model: m, lost };
+  // サンプル設定は、だれでも知っているPIN・トークン・保存名のまま公開されないよう作り直す
+  const sample = obj.sample === true;
+  if (sample) {
+    m.storageKey = SC.genStorageKey(); m.salt = SC.genSalt(); m.staffPin = "";
+    m.spots.forEach(s => { s.token = SC.genToken(); });
+  }
+  if (lost) m.secretsReset = true;
+  return { model: m, lost, sample };
 }
 function forStorage(m) {
   const o = JSON.parse(JSON.stringify(m));
   o.spots.forEach(s => { delete s.tokenLost; });
+  if (!o.secretsReset) delete o.secretsReset;
   return o;
 }
 
@@ -397,10 +411,10 @@ function renderSpots(focusId) {
       el("span", { class: "num", "aria-hidden": "true", text: String(i + 1) }), ttl,
       el("button", { type: "button", class: "small", "aria-label": (i + 1) + "番を上へ", disabled: i === 0, onclick: () => moveSpot(i, -1), text: "↑" }),
       el("button", { type: "button", class: "small", "aria-label": (i + 1) + "番を下へ", disabled: i === model.spots.length - 1, onclick: () => moveSpot(i, 1), text: "↓" }),
-      el("button", { type: "button", class: "small danger", disabled: model.spots.length <= 1, onclick: () => removeSpot(i), text: "削除" }));
+      el("button", { type: "button", class: "small danger", "aria-label": (i + 1) + "番「" + (sp.name || "名前未入力") + "」を削除", disabled: model.spots.length <= 1, onclick: () => removeSpot(i), text: "削除" }));
     const fields = el("div", { class: "fields" },
       el("div", { class: "grid2" },
-        el("div", { class: "row" }, el("label", { for: idp + "name", text: "名前（スタンプにも入ります。8文字以内が見やすい）" }), bindTxt("name", "input", { type: "text", maxlength: "20" })),
+        el("div", { class: "row" }, el("label", { for: idp + "name", text: "名前（ハンコには先頭8文字まで入ります）" }), bindTxt("name", "input", { type: "text", maxlength: "20" })),
         el("div", { class: "row" }, el("label", { for: idp + "place", text: "場所" }), bindTxt("place", "input", { type: "text", maxlength: "60" }))),
       el("div", { class: "row" }, el("label", { for: idp + "hint", text: "ヒント・説明（任意）" }), bindTxt("hint", "input", { type: "text", maxlength: "200" })),
       el("div", { class: "row" }, el("label", { for: idp + "keywords", text: "合言葉（1行に1つ。読みがなでも受け付けたいときは2行目に書く）" }),
@@ -466,7 +480,13 @@ function check() {
   r.errors.forEach(e => errors.push(e));
   r.warnings.filter(w => !/storageKey/.test(w)).forEach(w => warns.push(w));
   if (!/^[A-Za-z0-9_.:-]{1,60}$/.test(model.storageKey)) errors.push("記録の保存名は半角英数字（と - _ . :）にしてください");
-  model.spots.forEach((s, i) => { if (!s.keywords.length) warns.push("スポット" + (i + 1) + "に合言葉がありません（QRだけで押す形になります）"); });
+  model.spots.forEach((s, i) => {
+    if (!s.keywords.length) warns.push("スポット" + (i + 1) + "に合言葉がありません（QRだけで押す形になります）");
+    if (Array.from(s.name || "").length > 8) warns.push("スポット" + (i + 1) + "の名前が長いため、ハンコには「" + Array.from(s.name).slice(0, 8).join("") + "」までしか入りません");
+  });
+  const fu = String(model.mission.formUrl || "");
+  if (model.mission.enabled && /[?&]entry\.\d+=/.test(fu)) errors.push("「使うフォームのURL」に事前入力の値（entry.〜）が残っています。上の欄に貼って「読み取る」を押してください");
+  if (model.mission.enabled && /\/edit(\b|[?#]|$)/.test(fu)) errors.push("「使うフォームのURL」がフォームの編集画面のURLです。回答用のURL（…/viewform）にしてください");
   const seen = {};
   model.spots.forEach((s, i) => s.keywords.forEach(k => {
     const n = SC.norm(k); if (!n) return;
@@ -478,7 +498,7 @@ function check() {
   if (model.mission.enabled && !model.mission.formUrl) warns.push("最終ミッションのフォームURLが空です（参加者には「フォーム準備中」と出ます）");
   const t = model.theme;
   if (SC.contrast(t.main, "#ffffff") < 4.5) warns.push("メイン色が明るすぎて、ボタンの白い文字が読みにくいかもしれません");
-  if (SC.contrast(t.ink, t.paper) < 4.5) warns.push("文字の色と背景色の差が小さく、読みにくいかもしれません");
+  if (SC.contrast(t.ink, t.paper) < 4.5 || SC.contrast(t.ink, "#fffaf0") < 4.5) warns.push("文字の色と背景の差が小さく、読みにくいかもしれません");
   if (SC.contrast(t.ink, t.accent) < 4.5) warns.push("アクセント色の上の文字が読みにくいかもしれません");
   return { errors, warns };
 }
@@ -511,6 +531,8 @@ function openPreview(spot) {
 $("#btn-preview").addEventListener("click", () => openPreview(null));
 $("#btn-save-public").addEventListener("click", () => {
   if (!validate()) return;
+  if (model.secretsReset && !confirm("合言葉・QR・PINを入れ直した設定です。保存して置きかえると、いま掲示しているポスターと合言葉は使えなくなります（ポスターの印刷し直しが必要）。保存しますか？")) return;
+  model.secretsReset = false; saveDraft();
   download("config.json", publicConfig());
   if (model.hideSecrets) alert("config.json を保存しました。\nあとで編集できるように「管理用控えを保存」も押して、手元に保管してください。");
 });
@@ -543,10 +565,10 @@ $("#btn-print").addEventListener("click", () => {
     out.append(posterPage("", [band(),
       el("div", { class: "no", text: "スポット " + (i + 1) + " / " + model.spots.length }),
       el("div", { class: "name", style: "font-size:" + fs + "pt", text: sp.name }),
-      sp.place ? el("div", { class: "place", text: sp.place }) : null,
+      sp.place ? el("div", { class: "place", style: Array.from(sp.place).length > 24 ? "font-size:13pt" : null, text: sp.place }) : null,
       el("div", { class: "qr" }, qrSvg(spotUrl(sp), { label: sp.name + "のQRコード" })),
       el("div", { class: "cap", text: "スタンプラリーの画面の「QRコードを読み取る」で読み取ってね" }),
-      model.poster.keyword && sp.keywords.length ? el("div", { class: "kw" }, el("small", { text: "読み取れないときは合言葉を入力" }), sp.keywords[0]) : null,
+      model.poster.keyword && sp.keywords.length ? el("div", { class: "kw", style: "font-size:" + Math.max(14, Math.min(24, Math.floor(400 / Math.max(1, Array.from(sp.keywords[0]).length)))) + "pt" }, el("small", { text: "読み取れないときは合言葉を入力" }), sp.keywords[0]) : null,
       el("div", { class: "foot", text: "スマホのカメラで読み取ってもスタンプが押せます" })]));
   });
   setTimeout(() => window.print(), 50);
@@ -561,7 +583,8 @@ function setModel(m, note) {
   if (note) nb.append(el("div", { class: "notice " + (note.kind || "info"), role: "status", text: note.text }));
 }
 function importObj(obj, label) {
-  const { model: m, lost } = toModel(obj);
+  const { model: m, lost, sample } = toModel(obj);
+  if (sample) { setModel(m, { kind: "warn", text: label + "（サンプル）を読み込みました。記録の保存名・QR用トークンを新しく作り、係員PINは空にしました。内容を入れかえてから保存してください。" }); return; }
   setModel(m, lost
     ? { kind: "warn", text: label + "を読み込みました。合言葉・QR・PINは見えにくくしてあるため元の文字を読み出せません。合言葉とPINを入れ直し、QRポスターも印刷し直してください（管理用控えがあれば、そちらを開くと元のまま編集できます）。" }
     : { text: label + "を読み込みました。" });
@@ -596,6 +619,17 @@ $("#btn-load-public").addEventListener("click", () => {
 $("#btn-new").addEventListener("click", () => {
   if (!confirm("入力中の内容を消して、新しく作りますか？（必要なら先に「管理用控えを保存」してください）")) return;
   setModel(newModel(), { text: "新しい設定を作りました。記録の保存名とQR用トークンは新しいものになっています。" });
+});
+$("#btn-next").addEventListener("click", () => {
+  if (!confirm("記録の保存名と、全スポットのQR用トークンを新しくします。前のポスターは使えなくなります（印刷し直しが必要）。よろしいですか？")) return;
+  model.storageKey = SC.genStorageKey();
+  model.spots.forEach(s => { s.token = SC.genToken(); delete s.tokenLost; });
+  setModel(model, { text: "次の催し用に、記録の保存名とQR用トークンを新しくしました。合言葉とPINも変えるのがおすすめです。" });
+});
+$("#btn-clear").addEventListener("click", () => {
+  if (!confirm("このブラウザに一時保存している入力内容とプレビューを消します。必要なら先に「管理用控えを保存」してください。消しますか？")) return;
+  try { localStorage.removeItem(DRAFT_KEY); localStorage.removeItem(PREVIEW_KEY); } catch (e) {}
+  location.reload();
 });
 $("#btn-skey").addEventListener("click", () => { model.storageKey = SC.genStorageKey(); fillBound(); changed(); });
 

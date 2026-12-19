@@ -122,13 +122,19 @@ const btn = (root, re) => [...root.querySelectorAll('button')].find(b => re.test
   ok(p.doc.querySelector('.count'), 'fetch fails: cached config used');
   p = open({ config: null }); await sleep(60);
   ok(/読み込みに失敗/.test(p.doc.body.textContent), 'no config & no cache: error screen');
-  p = open({ config: '{ broken json' }); await sleep(60);
-  ok(/読み込みに失敗/.test(p.doc.body.textContent), 'broken JSON: error screen');
+  p = open({ config: '{ broken json', storage: { 'stamprally:config-cache:/stamp/': JSON.stringify(PLAIN) } }); await sleep(60);
+  ok(/設定に誤り/.test(p.doc.body.textContent) && !p.doc.querySelector('.count'), 'broken JSON: error even with cache (so admin notices)');
+  p = open({ config: PLAIN, httpStatus: 404, storage: { 'stamprally:config-cache:/stamp/': JSON.stringify(PLAIN) } }); await sleep(60);
+  ok(/読み込みに失敗/.test(p.doc.body.textContent), '404: error screen, cache not used');
+  p = open({ config: PLAIN, httpStatus: 503, storage: { 'stamprally:config-cache:/stamp/': JSON.stringify(PLAIN) } }); await sleep(60);
+  ok(p.doc.querySelector('.count'), '503: cached config used');
+  p = open({ config: PLAIN, fetchFail: true, storage: { 'stamprally:config-cache:/other/': JSON.stringify(PLAIN) } }); await sleep(60);
+  ok(/読み込みに失敗/.test(p.doc.body.textContent), 'cache of another folder is not used');
   p = open({ config: Object.assign({}, PLAIN, { staffPin: '', spots: [] }) }); await sleep(60);
   ok(/設定に誤り/.test(p.doc.body.textContent) && /係員PIN/.test(p.doc.body.textContent), 'invalid config: errors listed');
 
   // 8 プレビュー
-  p = open({ config: PLAIN, search: '?preview=1', storage: { 'stamprally:preview-config': JSON.stringify(Object.assign({}, PLAIN, { title: 'プレビュー版' })) } }); await sleep(60);
+  p = open({ config: PLAIN, search: '?preview=1', storage: { 'stamprally:preview-config:/stamp/': JSON.stringify(Object.assign({}, PLAIN, { title: 'プレビュー版' })) } }); await sleep(60);
   ok(p.doc.title === 'プレビュー版' && /プレビュー中/.test(p.doc.body.textContent), 'preview: draft config + banner');
   ok(p.w.localStorage.getItem('test-stamp:preview') && !p.w.localStorage.getItem('test-stamp'), 'preview: separate storage key');
   ok(!(p.w.__fetched || []).length, 'preview: no fetch of config.json');

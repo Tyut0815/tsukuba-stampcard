@@ -1085,8 +1085,10 @@ function renderError(title, lines) {
 }
 
 /* ---------- 起動 ---------- */
-const PREVIEW_KEY = "stamprally:preview-config";
-const CACHE_KEY = "stamprally:config-cache:" + location.pathname;
+// 同じ github.io の別のリポジトリ（別のラリー）と混ざらないよう、フォルダごとに名前を分ける
+const DIR = location.pathname.replace(/[^/]*$/, "");
+const PREVIEW_KEY = "stamprally:preview-config:" + DIR;
+const CACHE_KEY = "stamprally:config-cache:" + DIR;
 function lsGet(k) { try { return window.localStorage.getItem(k); } catch (e) { return null; } }
 function lsSet(k, v) { try { window.localStorage.setItem(k, v); } catch (e) { /* 無視 */ } }
 /* config.json を読む。電波が弱くて読めないときは、前に読めた設定を使う */
@@ -1097,17 +1099,24 @@ async function loadConfigRaw() {
     return { raw: null, from: "preview-missing" };
   }
   let lastErr = null;
+  let res = null;
   try {
     const ctl = typeof AbortController !== "undefined" ? new AbortController() : null;
     const tm = ctl ? setTimeout(() => ctl.abort(), 8000) : 0;
-    const res = await fetch("config.json", { cache: "no-cache", signal: ctl ? ctl.signal : undefined });
+    res = await fetch("config.json", { cache: "no-cache", signal: ctl ? ctl.signal : undefined });
     clearTimeout(tm);
-    if (!res.ok) throw new Error("HTTP " + res.status);
-    const txt = await res.text();
-    const raw = JSON.parse(txt);
-    lsSet(CACHE_KEY, txt);
-    return { raw, from: "network" };
-  } catch (e) { lastErr = e; }
+  } catch (e) { lastErr = e; res = null; }
+  if (res && res.ok) {
+    // 届いたのに読めない（ファイルが壊れている）ときは、古い設定を使わずにエラーを出す（置きかえの失敗に気づけるように）
+    try {
+      const txt = await res.text();
+      const raw = JSON.parse(txt);
+      lsSet(CACHE_KEY, txt);
+      return { raw, from: "network" };
+    } catch (e) { return { raw: null, from: "broken", error: e }; }
+  }
+  if (res && res.status < 500) return { raw: null, from: "missing" };
+  // 通信できない・時間切れ・サーバーの一時的な不調のときだけ、前に読めた設定を使う
   const cached = lsGet(CACHE_KEY);
   if (cached) { try { return { raw: JSON.parse(cached), from: "cache" }; } catch (e) { /* 下へ */ } }
   return { raw: null, from: "error", error: lastErr };
@@ -1145,6 +1154,7 @@ async function boot() {
   try { got = await loadConfigRaw(); } catch (e) { got = { raw: null, from: "error", error: e }; }
   if (!got.raw) {
     if (got.from === "preview-missing") renderError("プレビューする設定がありません", ["設定画面（admin.html）の「プレビュー」ボタンから開いてください。"]);
+    else if (got.from === "broken") renderError("設定に誤りがあります", ["係の人に知らせてください。", "（管理者の方へ：config.json がJSONとして読めません。設定画面で保存し直したファイルに置きかえてください。）"]);
     else renderError("読み込みに失敗しました", ["電波のよい所で、ページを読みこみ直してください。",
       "（管理者の方へ：同じ場所に config.json があるか確認してください。パソコンでファイルを直接開いた場合は動きません。設定画面のプレビューを使ってください。）"]);
     return;

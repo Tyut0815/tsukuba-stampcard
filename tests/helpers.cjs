@@ -32,7 +32,8 @@ function open(opts) {
         (w.__fetched = w.__fetched || []).push(String(u));
         if (opts.fetchFail || opts.config == null) throw new TypeError('Failed to fetch');
         const body = typeof opts.config === 'string' ? opts.config : JSON.stringify(opts.config);
-        return { ok: true, status: 200, text: async () => body, json: async () => JSON.parse(body) };
+        const st = opts.httpStatus || 200;
+        return { ok: st < 300, status: st, text: async () => body, json: async () => JSON.parse(body) };
       };
     }
   });
