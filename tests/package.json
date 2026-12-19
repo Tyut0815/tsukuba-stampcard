@@ -1,0 +1,11 @@
+{
+  "name": "stamp-rally-tests",
+  "private": true,
+  "description": "電子スタンプラリーの自動テスト（jsdom）",
+  "scripts": {
+    "test": "node common.test.cjs && node participant.test.cjs && node admin.test.cjs"
+  },
+  "devDependencies": {
+    "jsdom": "^24.1.0"
+  }
+}

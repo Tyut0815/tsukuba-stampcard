@@ -1,0 +1,23 @@
+{
+  "format": "stamp-rally/1",
+  "title": "サンプル スタンプラリー",
+  "subtitle": "",
+  "eventName": "文化祭",
+  "storageKey": "stamprally-sample-2027",
+  "theme": { "main": "#b32a17", "accent": "#f0b429", "ink": "#1b2a4a", "paper": "#fbf1dc" },
+  "mission": {
+    "enabled": true,
+    "name": "感想文",
+    "description": "",
+    "formUrl": "",
+    "formPidEntry": "",
+    "allowEarly": true
+  },
+  "finish": { "showText": "受付でこの画面を見せてください", "prize": true },
+  "staffPin": "2468",
+  "spots": [
+    { "id": "s1", "name": "図書室", "place": "本館2階", "hint": "", "keywords": ["読書", "どくしょ"], "token": "k7m2qxab" },
+    { "id": "s2", "name": "体育館", "place": "北館1階", "hint": "ステージ発表をやっています", "keywords": ["ジャンプ"], "token": "w9fnu3cd" },
+    { "id": "s3", "name": "中庭", "place": "本館と北館の間", "hint": "", "keywords": ["ひまわり"], "token": "e4fvg8hk" }
+  ]
+}

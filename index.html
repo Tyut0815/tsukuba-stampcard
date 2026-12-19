@@ -4,6 +4,7 @@
 <meta name="robots" content="noindex">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#b32a17">
 <title>電子スタンプラリー</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -199,7 +200,7 @@ footer{text-align:center;margin-top:18px;color:var(--ink2);font-size:.8rem}
     </filter>
   </defs>
 </svg>
-<div id="page"><main id="app"></main></div>
+<div id="page"><main id="app"><p style="text-align:center;padding:40px 0" role="status">読み込み中…</p></main></div>
 <div id="modal-root"></div>
 <noscript><p style="padding:16px">このページを使うには JavaScript を有効にしてください。</p></noscript>
 
@@ -233,48 +234,19 @@ budoux/module/index.js:
 */
 
 </script>
+<script src="js/common.js"></script>
 <script>
 "use strict";
 /* =====================================================================
-   設定（先生が編集する場所）
-   ここだけ書きかえれば、スタンプラリーの内容を変えられます。
+   電子スタンプラリー（参加者が使う画面）
+   このファイルは編集不要です。内容は同じフォルダの config.json で決まります。
+   config.json は設定画面（admin.html）で作れます。手引き：docs/管理者の手引き.md
    ===================================================================== */
-const CONFIG = {
-  // ページの題名（画面の一番上に表示されます）
-  title: "大阪つくば開成高校 コース発表会スタンプラリー",
+const SC = window.StampCommon;
+let CONFIG = null;      // 読み込んだ設定（起動時に入る）
+let PREVIEW = false;    // 設定画面からのプレビュー中か
 
-  // ブラウザに記録を保存するときの名前。毎年かえると、前年の記録と混ざりません。
-  storageKey: "bunkasai-stamp-2026",
-
-  // 感想文用GoogleフォームのURL（https:// から始まるもの）。
-  // 空のままだと「フォーム準備中です」と表示されます。
-  formUrl: "https://docs.google.com/forms/d/e/1FAIpQLSf_luXCA6AKoLZ1GPpInY3Sm8LxOk3KnPvv8Pe-uBYtStrDJw/viewform",
-  // フォームの「参加番号」欄のID（事前入力したURLの entry.〜 の数字）。空なら自動入力しない
-  formPidEntry: "1244736681",
-
-  // 景品お渡し・記録リセットのときに係員が入力する暗証番号（PIN）。必ず変更してください。
-  staffPin: "0020",
-
-  // スポット（場所）の一覧。個数は増減できます（5つ推奨）。
-  //  id      : 内部で使う名前（重複させない）
-  //  name    : スポットの名前（スタンプにも表示。短めに）
-  //  place   : 場所の説明
-  //  hint    : ヒントや説明文
-  //  keyword : 合言葉（掲示に書いておく言葉。ひらがな・カタカナどちらで入力してもOK）
-  //            読みがなでも受け付けたいときは ["性格診断", "せいかくしんだん"] のように並べて書けます
-  //  token   : QRコード用の合言葉。QRコードのURLは「このページのURL#token」にします
-  //            例）https://example.com/stamp/index.html#k7m2qx
-  spots: [
-    { id: "s1", name: "新コース", place: "1号館1階", hint: "", keyword: "2027年度スタート", token: "4pcve3" },
-    { id: "s2", name: "最先端", place: "2号館5階", hint: "", keyword: "デジタル", token: "wfwnu0" },
-    { id: "s3", name: "休憩", place: "1号館5階", hint: "", keyword: "YouTube", token: "ee2fvg" },
-    { id: "s4", name: "セレクト", place: "2号館2階", hint: "", keyword: "性格診断", token: "mx53ds" },
-    { id: "s5", name: "ステージ", place: "1号館地下1階", hint: "", keyword: "パフォーマンス", token: "l10a0s" }
-  ]
-};
-/* ===================== 設定ここまで（以下は編集不要） ===================== */
-
-const TOTAL = CONFIG.spots.length;
+let TOTAL = 0;
 const ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
 const $ = (sel, root) => (root || document).querySelector(sel);
 
@@ -311,14 +283,6 @@ const fmtHMS = d => pad2(d.getHours()) + ":" + pad2(d.getMinutes()) + ":" + pad2
 const fmtFull = ts => { const d = new Date(ts); return (d.getMonth() + 1) + "月" + d.getDate() + "日 " + fmtHM(ts); };
 const isNum = v => typeof v === "number" && isFinite(v);
 const reducedMotion = () => { try { return window.matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (e) { return false; } };
-
-/* 合言葉の正規化：空白除去 → NFKC → カタカナをひらがなに → 小文字 */
-function norm(s) {
-  s = String(s == null ? "" : s).normalize("NFKC");
-  s = s.replace(/[\s\u200B-\u200D\u2060\uFEFF]+/g, "");
-  s = s.replace(/[ァ-ヶ]/g, c => String.fromCharCode(c.charCodeAt(0) - 0x60));
-  return s.toLowerCase();
-}
 
 function genPid() {
   try {
@@ -396,16 +360,18 @@ function save(force) {
   try { window.localStorage.setItem(CONFIG.storageKey, JSON.stringify(state)); }
   catch (e) { storageOk = false; }
 }
-let storageOk = probeStorage();
-let state = loadState();
-save();
+let storageOk = false;
+let state = null;
 
 const stampedCount = () => CONFIG.spots.filter(s => state.stamps[s.id]).length;
-const isComplete = () => TOTAL > 0 && stampedCount() === TOTAL && !!state.submittedAt;
-// 感想文が開いているか：全部そろったら自動、1つ以上なら本人が「先に書く」を押したとき
-const missionOpen = () => stampedCount() >= TOTAL || (stampedCount() >= 1 && !!state.earlyOpenAt);
-// 完了日時：感想文の送信と、最後のスタンプのうち遅いほう
-const completedAt = () => Math.max(state.submittedAt || 0, ...CONFIG.spots.map(s => state.stamps[s.id] || 0));
+const hasMission = () => !!CONFIG.mission.enabled;
+const MNAME = () => CONFIG.mission.name;
+// コンプリート：全スポット（＋最終ミッションがあるときは送信の記録）
+const isComplete = () => TOTAL > 0 && stampedCount() === TOTAL && (!hasMission() || !!state.submittedAt);
+// 最終ミッションが開いているか：全部そろったら自動、1つ以上なら本人が「先に書く」を押したとき（先に書けない設定もある）
+const missionOpen = () => stampedCount() >= TOTAL || (CONFIG.mission.allowEarly && stampedCount() >= 1 && !!state.earlyOpenAt);
+// 完了日時：最終ミッションの送信と、最後のスタンプのうち遅いほう
+const completedAt = () => Math.max(hasMission() ? (state.submittedAt || 0) : 0, ...CONFIG.spots.map(s => state.stamps[s.id] || 0));
 
 /* ---------- 失敗回数の制限（60秒に5回まちがえたら30秒ロック） ---------- */
 const attempts = {};
@@ -657,7 +623,7 @@ function handleHash() {
   let tok = h.slice(1);
   try { tok = decodeURIComponent(tok); } catch (e) { /* そのまま */ }
   tok = tok.trim().toLowerCase();
-  const spot = CONFIG.spots.find(s => s.token != null && String(s.token).trim() !== "" && tok === String(s.token).trim().toLowerCase());
+  const spot = SC.findSpotByToken(CONFIG, tok);
   if (!spot) return;
   clearHash();
   acquire(spot, true);
@@ -669,9 +635,7 @@ function spotFromQR(text) {
   const i = t.lastIndexOf("#");
   let tok = i >= 0 ? t.slice(i + 1) : t;
   try { tok = decodeURIComponent(tok); } catch (e) { /* そのまま */ }
-  tok = tok.trim().toLowerCase();
-  if (!tok) return null;
-  return CONFIG.spots.find(s => s.token != null && String(s.token).trim() !== "" && tok === String(s.token).trim().toLowerCase()) || null;
+  return SC.findSpotByToken(CONFIG, tok);
 }
 function decodeQR(ctx, w, h, both) {
   try {
@@ -811,11 +775,11 @@ function showCelebrate(spot, viaUrl) {
   const content = el("div", { class: "celebrate" },
     el("div", { class: "bigstamp" }, stamp),
     el("p", { class: "lead", text: "これで " + n + " / " + TOTAL }),
-    el("p", { text: all ? (state.submittedAt ? "全部そろいました！ 感想文も送信済みなので、コンプリートです！" : "全部そろいました！ 最終ミッション「感想文」に進もう。") : "あと" + (TOTAL - n) + "つ。がんばって！" }),
+    el("p", { text: all ? (isComplete() ? (hasMission() ? "全部そろいました！ " + MNAME() + "も送信済みなので、コンプリートです！" : "全部そろいました！ コンプリートです！") : "全部そろいました！ 最終ミッション「" + MNAME() + "」に進もう。") : "あと" + (TOTAL - n) + "つ。がんばって！" }),
     viaUrl && !all ? el("p", { class: "urlnote", text: "次のスポットからは、この画面の「QRコードを読み取る」ボタンで読み取ってね。ほかのアプリで読むと、記録が消えることがあります。" }) : null);
   openModal({
     title: spot.name + "のスタンプをゲット！", content,
-    buttons: [{ label: all ? (state.submittedAt ? "コンプリート画面へ" : "最終ミッションへ") : "閉じる", kind: "primary" }],
+    buttons: [{ label: all ? (isComplete() ? "コンプリート画面へ" : "最終ミッションへ") : "閉じる", kind: "primary" }],
     onClose: () => {
       const slot = Array.from(document.querySelectorAll("[data-slot]")).find(n => n.getAttribute("data-slot") === String(spot.id));
       if (slot) {
@@ -824,7 +788,7 @@ function showCelebrate(spot, viaUrl) {
         if (w) w.classList.add("pop");
       }
       if (all) {
-        const f = state.submittedAt ? $(".complete") : $("#final");
+        const f = isComplete() ? $(".complete") : $("#final");
         if (f) { try { f.scrollIntoView({ behavior: reducedMotion() ? "auto" : "smooth", block: "start" }); } catch (e) {} }
       }
     }
@@ -844,7 +808,7 @@ function openWordModal(spot) {
     desc: "掲示されている合言葉を入力してね。", oneLine: true,
     label: "合言葉", lockKey: "spot:" + spot.id, submitLabel: "スタンプを押す",
     wrongMsg: "合言葉がちがいます。もう一度確認してね",
-    check: v => [].concat(spot.keyword).some(k => k != null && norm(k) !== "" && norm(v) === norm(k)),
+    check: v => SC.matchKeyword(CONFIG, spot, v),
     onSuccess: () => acquire(spot)
   });
 }
@@ -855,11 +819,11 @@ function askPin(purpose) {
   inputModal({
     title: prize ? "係員用：景品のお渡し" : "係員用：記録のリセット",
     desc: prize ? "係員がPINを入力します。押すと元に戻せません。参加者は押さないでください。"
-                : "この端末のスタンプ・感想文の記録をすべて消して、新しい参加番号にします。",
+                : "この端末のスタンプ" + (hasMission() ? "・" + MNAME() : "") + "の記録をすべて消して、新しい参加番号にします。",
     label: "係員PIN（数字）", type: "password", inputmode: "numeric", lockKey: "pin",
     submitLabel: prize ? "お渡し済みにする" : "リセットする",
     wrongMsg: "PINがちがいます",
-    check: v => v.normalize("NFKC").trim() === String(CONFIG.staffPin),
+    check: v => SC.matchPin(CONFIG, v),
     onSuccess: h => {
       if (prize) { syncFromStorage(); if (!isNum(state.prizeAt)) state.prizeAt = Date.now(); save(); }
       else { state = freshState(); save(true); }
@@ -883,14 +847,14 @@ function lockIcon() {
     svgEl("rect", { x: 5, y: 11, width: 14, height: 10, rx: 2, fill: "currentColor" }), svgEl("path", { d: "M8 11V8a4 4 0 0 1 8 0v3" }));
 }
 function bunting() {
-  const colors = ["#b32a17", "#f0b429", "#1b2a4a", "#fffaf0"];
+  const colors = [CONFIG.theme.main, CONFIG.theme.accent, CONFIG.theme.ink, "#fffaf0"];
   const svg = svgEl("svg", { viewBox: "0 0 520 30", preserveAspectRatio: "xMidYMin slice", class: "bunting", "aria-hidden": "true", focusable: "false" });
-  svg.append(svgEl("path", { d: "M0 4 Q260 24 520 4", fill: "none", stroke: "#1b2a4a", "stroke-width": 2 }));
+  svg.append(svgEl("path", { d: "M0 4 Q260 24 520 4", fill: "none", stroke: CONFIG.theme.ink, "stroke-width": 2 }));
   for (let i = 0; i < 14; i++) {
     const x = i * 40 + 5, t = x / 520;
     const y = 4 + 40 * t * (1 - t); // 曲線に沿わせる
     svg.append(svgEl("polygon", { points: (x - 14) + "," + y.toFixed(1) + " " + (x + 14) + "," + y.toFixed(1) + " " + x + "," + (y + 15).toFixed(1),
-      fill: colors[i % 4], stroke: "#1b2a4a", "stroke-width": 1.5, "stroke-linejoin": "round" }));
+      fill: colors[i % 4], stroke: CONFIG.theme.ink, "stroke-width": 1.5, "stroke-linejoin": "round" }));
   }
   return svg;
 }
@@ -912,7 +876,7 @@ function renderHeader() {
   return el("header", { class: "card head" },
     bunting(),
     el("h1", { id: "main-title", tabindex: "-1" }, segs(CONFIG.title, /\s+/, " ")),
-    el("p", { class: "sub" }, segs(TOTAL + "つのスポットをまわって、|スタンプを集めよう！", "|", "")),
+    el("p", { class: "sub" }, CONFIG.subtitle ? CONFIG.subtitle : segs(TOTAL + "つのスポットをまわって、|スタンプを集めよう！", "|", "")),
     el("div", { class: "prog" },
       el("div", { class: "count", "aria-label": "進み具合 " + TOTAL + "つ中" + n + "つ" }, n + " / " + TOTAL, el("span", { text: "あつまった" })),
       el("div", { class: "bar", role: "progressbar", "aria-valuemin": "0", "aria-valuemax": String(TOTAL), "aria-valuenow": String(n), "aria-label": "スタンプの進み具合" },
@@ -960,8 +924,8 @@ function renderHow() {
     el("summary", { text: "あそびかた" }),
     el("ol", null,
       el("li", { text: "この画面の「QRコードを読み取る」ボタンで各スポットのQRコードを読み取るか、掲示された「合言葉」を入力するとスタンプが押されます。" }),
-      el("li", { text: TOTAL + "つ集めたら、最終ミッション「感想文」を書いて送ろう（1つ以上集めれば、先に書くこともできます）。" }),
-      el("li", { text: "感想文を送ったら、受付で完了画面を見せてね。" })),
+      hasMission() ? el("li", { text: TOTAL + "つ集めたら、最終ミッション「" + MNAME() + "」をGoogleフォームで送ろう" + (CONFIG.mission.allowEarly ? "（1つ以上集めれば、先に送ることもできます）。" : "。") }) : null,
+      el("li", { text: (hasMission() ? MNAME() + "を送ってスタンプが全部そろったら" : TOTAL + "つ全部集めたら") + "、コンプリート画面が出ます。" + CONFIG.finish.showText.replace(/[。．.!！]+$/, "") + "。" })),
     el("p", { class: "note", text: "記録はこの端末のこのブラウザに残ります。同じスマホ・同じブラウザで使ってください。" }));
   d.open = howOpen;
   d.addEventListener("toggle", () => { howOpen = d.open; });
@@ -978,7 +942,7 @@ function copyPid(statusEl) {
 function confirmSubmit() {
   openModal({
     title: "本当に送信しましたか？",
-    content: el("p", { text: "Googleフォームで感想文を送信したあとに「送信しました」を押してください。まだなら、先にフォームを送ってね。" }),
+    content: el("p", { text: "Googleフォームで「" + MNAME() + "」を送信したあとに「送信しました」を押してください。まだなら、先にフォームを送ってね。" }),
     buttons: [
       { label: "まだ送っていない", kind: "secondary" },
       { label: "送信しました", kind: "primary", onClick: h => {
@@ -992,26 +956,43 @@ function confirmSubmit() {
     ]
   });
 }
+/* 最終ミッションのフォームURL（参加番号の欄IDがあれば、参加番号を入れた状態で開く） */
+function missionUrl() {
+  let url = String(CONFIG.mission.formUrl || "").trim();
+  const entry = String(CONFIG.mission.formPidEntry || "").trim();
+  if (!/^https:\/\//i.test(url)) return "";
+  if (/^\d+$/.test(entry)) {
+    // 事前入力URLをそのまま貼った場合に備えて、同じ欄の古い値は外す
+    url = url.replace(new RegExp("([?&])entry\\." + entry + "=[^&#]*&?", "g"), "$1").replace(/[?&]$/, "");
+    url += (url.indexOf("?") >= 0 ? "&" : "?") + (/[?&]usp=pp_url(&|$)/.test(url) ? "" : "usp=pp_url&") + "entry." + entry + "=" + encodeURIComponent(state.pid);
+  }
+  return url;
+}
+function missionDesc() {
+  return CONFIG.mission.description || (CONFIG.eventName + "の" + MNAME() + "をGoogleフォームで送るミッションです。");
+}
 function renderMission() {
+  if (!hasMission()) return null;
   const unlocked = missionOpen();
   const cnt = stampedCount();
   const early = cnt < TOTAL;
   const sec = el("section", { class: "card mission" + (unlocked ? "" : " locked"), id: "final", "aria-labelledby": "final-h" });
-  sec.append(el("h2", { id: "final-h", text: "最終ミッション：感想文" }));
+  sec.append(el("h2", { id: "final-h", text: "最終ミッション：" + MNAME() }));
   if (!unlocked) {
     sec.append(
       el("p", { class: "lockmsg" }, lockIcon(), el("span", { text: TOTAL + "つ集めると開きます" })),
-      el("p", { text: "コース発表会の感想をGoogleフォームに書いて送るミッションです。あと" + (TOTAL - cnt) + "つ！" }));
+      el("p", { text: missionDesc() + " あと" + (TOTAL - cnt) + "つ！" }));
+    if (!CONFIG.mission.allowEarly) return sec;
     if (cnt >= 1) {
       sec.append(
-        el("p", { text: "スタンプが全部そろう前に、先に感想文を書くこともできます（任意）。" }),
-        el("button", { type: "button", class: "btn secondary block", text: "今すぐ感想文を書く", onclick: () => {
+        el("p", { text: "スタンプが全部そろう前に、先に「" + MNAME() + "」を送ることもできます（任意）。" }),
+        el("button", { type: "button", class: "btn secondary block", text: "先に「" + MNAME() + "」に進む", onclick: () => {
           syncFromStorage(); if (!isNum(state.earlyOpenAt)) state.earlyOpenAt = Date.now(); save(); render();
           const h = $("#final-h");
           if (h) { h.setAttribute("tabindex", "-1"); try { h.focus({ preventScroll: true }); h.scrollIntoView({ block: "start" }); } catch (e) {} }
         } }));
     } else {
-      sec.append(el("p", { class: "copystat", text: "スタンプを1つ集めると、先に書くこともできます。" }));
+      sec.append(el("p", { class: "copystat", text: "スタンプを1つ集めると、先に進むこともできます。" }));
     }
     return sec;
   }
@@ -1019,35 +1000,33 @@ function renderMission() {
     el("div", { class: "lbl", text: "あなたの参加番号" }),
     el("div", { class: "pid", text: state.pid }));
   if (state.submittedAt) {
-    sec.append(pidbox, el("p", { class: "done-note", text: "感想文の送信を記録しました（" + fmtFull(state.submittedAt) + "）" }),
-      el("p", { text: early ? "あとはスタンプを集めるだけ！ 残り" + (TOTAL - cnt) + "つそろうとコンプリートです。" : "上の「コンプリート！」画面を受付で見せてください。" }));
+    sec.append(pidbox, el("p", { class: "done-note", text: "「" + MNAME() + "」の送信を記録しました（" + fmtFull(state.submittedAt) + "）" }),
+      el("p", { text: early ? "あとはスタンプを集めるだけ！ 残り" + (TOTAL - cnt) + "つそろうとコンプリートです。" : "上の「コンプリート！」画面をご覧ください。" }));
     return sec;
   }
   const stat = el("p", { class: "copystat", role: "status", "aria-live": "polite" });
   pidbox.append(el("button", { type: "button", class: "btn secondary small", text: "参加番号をコピー", onclick: () => copyPid(stat) }), stat);
-  let url = String(CONFIG.formUrl || "").trim();
-  const entry = String(CONFIG.formPidEntry || "").trim();
-  if (/^https?:\/\//i.test(url) && /^\d+$/.test(entry)) {
-    url += (url.indexOf("?") >= 0 ? "&" : "?") + "usp=pp_url&entry." + entry + "=" + encodeURIComponent(state.pid);
-  }
-  const link = /^https?:\/\//i.test(url)
-    ? el("a", { class: "btn accent block", href: url, target: "_blank", rel: "noopener", text: "感想文を書く（Googleフォーム）" })
+  const url = missionUrl();
+  const prefilled = !!url && /^\d+$/.test(String(CONFIG.mission.formPidEntry || ""));
+  const link = url
+    ? el("a", { class: "btn accent block", href: url, target: "_blank", rel: "noopener", text: "「" + MNAME() + "」を開く（Googleフォーム）" })
     : el("div", { class: "btn disabled-look block", "aria-disabled": "true", text: "フォーム準備中です。係の人に聞いてください" });
   sec.append(
-    el("p", { text: early ? "コース発表会の感想文を書いてください。スタンプはあとから集めても大丈夫です（コンプリートには" + TOTAL + "つ全部必要です）。" : "おめでとう！ 最後に、コース発表会の感想文を書いてください。" }),
+    el("p", { text: (early ? "" : "おめでとう！ 最後のミッションです。") + missionDesc() + (early ? " スタンプはあとから集めても大丈夫です（コンプリートには" + TOTAL + "つ全部必要です）。" : "") }),
     pidbox,
-    el("p", { text: /^\d+$/.test(entry) ? "フォームを開くと参加番号が入っています。消さずに送ってね。" : "フォームに参加番号を書いてください。" }),
+    el("p", { text: prefilled ? "フォームを開くと参加番号が入っています。消さずに送ってね。" : "フォームに参加番号を書いてください。" }),
     el("div", { class: "stack" },
       link,
-      link.tagName === "A" ? el("p", { class: "copystat", text: "リンクは新しいタブで開きます。書き終わったらこの画面にもどってね。" }) : null,
-      el("button", { type: "button", class: "btn primary block", text: "感想文を送信しました", onclick: confirmSubmit })));
+      url ? el("p", { class: "copystat", text: "リンクは新しいタブで開きます。送り終わったらこの画面にもどってね。" }) : null,
+      el("button", { type: "button", class: "btn primary block", text: "「" + MNAME() + "」を送信しました", onclick: confirmSubmit })));
   return sec;
 }
 function renderComplete() {
-  const given = !!state.prizeAt;
+  const prizeOn = !!CONFIG.finish.prize;
+  const given = prizeOn && !!state.prizeAt;
   const sec = el("section", { class: "complete" + (given ? " given" : ""), "aria-labelledby": "complete-title" });
   if (!given) {
-    const cols = ["#f0b429", "#d63a21", "#fffaf0", "#7fb4ff", "#ff9bb0"];
+    const cols = [CONFIG.theme.accent, CONFIG.theme.main, "#fffaf0", "#7fb4ff", "#ff9bb0"];
     const cf = el("div", { class: "confetti", "aria-hidden": "true" });
     for (let i = 0; i < 28; i++) {
       cf.append(el("span", { style: "left:" + ((i * 37) % 100) + "%;background:" + cols[i % cols.length] +
@@ -1062,8 +1041,8 @@ function renderComplete() {
     el("div", { class: "clockbox" },
       el("div", { class: "clockdate", "data-clockdate": "1" }),
       el("div", { class: "clock", role: "timer", "data-clock": "1" }))));
-  sec.append(el("p", { class: "show", text: given ? "景品はお渡し済みです" : "受付でこの画面を見せてください" }));
-  if (!given) sec.append(el("button", { type: "button", class: "btn accent small", text: "係員用：景品お渡し済みにする", onclick: () => askPin("prize") }));
+  sec.append(el("p", { class: "show", text: given ? "景品はお渡し済みです" : CONFIG.finish.showText }));
+  if (prizeOn && !given) sec.append(el("button", { type: "button", class: "btn accent small", text: "係員用：景品お渡し済みにする", onclick: () => askPin("prize") }));
   return sec;
 }
 function tickClock() {
@@ -1075,6 +1054,9 @@ function render() {
   const app = $("#app");
   app.textContent = "";
   document.title = CONFIG.title;
+  if (PREVIEW) {
+    app.append(el("div", { class: "warn-banner preview-banner", role: "note", text: "プレビュー中です（設定画面で編集中の内容）。ここで押したスタンプは本番の記録とは別に保存されます。" }));
+  }
   if (!storageOk) {
     app.append(el("div", { class: "warn-banner", role: "alert", text: "この端末では記録を保存できません。画面を閉じるとスタンプが消えます（シークレットモードは使わないでください）" }));
   }
@@ -1086,17 +1068,70 @@ function render() {
   phrase(app);
   tickClock();
 }
+/* 設定画面の色を画面に反映する */
+function applyTheme(t) {
+  const r = document.documentElement.style;
+  r.setProperty("--red", t.main); r.setProperty("--hanko", t.main);
+  r.setProperty("--mustard", t.accent); r.setProperty("--ink", t.ink); r.setProperty("--paper", t.paper);
+  try { const m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute("content", t.main); } catch (e) {}
+}
+/* 設定が読めないときの画面（管理者向けの理由も出す） */
+function renderError(title, lines) {
+  const app = $("#app");
+  app.textContent = "";
+  app.append(el("section", { class: "card", role: "alert" },
+    el("h1", { class: "dlg-title", id: "main-title", tabindex: "-1", text: title }),
+    ...lines.map(t => el("p", { class: "hint", text: t }))));
+}
 
 /* ---------- 起動 ---------- */
-render();
-setInterval(tickClock, 1000);
-window.addEventListener("hashchange", handleHash);
-// 別タブ（QRを読み直して開いたタブ等）で記録が変わったら反映する
-window.addEventListener("storage", e => {
-  if (e.key !== CONFIG.storageKey || !storageOk) return;
+const PREVIEW_KEY = "stamprally:preview-config";
+const CACHE_KEY = "stamprally:config-cache:" + location.pathname;
+function lsGet(k) { try { return window.localStorage.getItem(k); } catch (e) { return null; } }
+function lsSet(k, v) { try { window.localStorage.setItem(k, v); } catch (e) { /* 無視 */ } }
+/* config.json を読む。電波が弱くて読めないときは、前に読めた設定を使う */
+async function loadConfigRaw() {
+  if (/[?&]preview(=|&|$)/.test(location.search)) {
+    const t = lsGet(PREVIEW_KEY);
+    if (t) { PREVIEW = true; return { raw: JSON.parse(t), from: "preview" }; }
+    return { raw: null, from: "preview-missing" };
+  }
+  let lastErr = null;
+  try {
+    const ctl = typeof AbortController !== "undefined" ? new AbortController() : null;
+    const tm = ctl ? setTimeout(() => ctl.abort(), 8000) : 0;
+    const res = await fetch("config.json", { cache: "no-cache", signal: ctl ? ctl.signal : undefined });
+    clearTimeout(tm);
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const txt = await res.text();
+    const raw = JSON.parse(txt);
+    lsSet(CACHE_KEY, txt);
+    return { raw, from: "network" };
+  } catch (e) { lastErr = e; }
+  const cached = lsGet(CACHE_KEY);
+  if (cached) { try { return { raw: JSON.parse(cached), from: "cache" }; } catch (e) { /* 下へ */ } }
+  return { raw: null, from: "error", error: lastErr };
+}
+function start() {
+  TOTAL = CONFIG.spots.length;
+  if (PREVIEW) CONFIG.storageKey = CONFIG.storageKey + ":preview";
+  applyTheme(CONFIG.theme);
+  storageOk = probeStorage();
   state = loadState();
+  save();
   render();
-});
+  setInterval(tickClock, 1000);
+  window.addEventListener("hashchange", handleHash);
+  // 別タブ（QRを読み直して開いたタブ等）で記録が変わったら反映する
+  window.addEventListener("storage", e => {
+    if (e.key !== CONFIG.storageKey || !storageOk) return;
+    state = loadState();
+    render();
+  });
+  window.addEventListener("pageshow", e => { if (e.persisted) resync(); });
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") resync(); });
+  handleHash();
+}
 // 戻る操作で前の画面がそのまま出たときや、別アプリから戻ってきたときに、最新の記録を読み直す
 function resync() {
   if (!storageOk) return;
@@ -1104,9 +1139,26 @@ function resync() {
   try { syncFromStorage(); } catch (e) { return; }
   if (JSON.stringify(state) !== before) { save(); render(); }
 }
-window.addEventListener("pageshow", e => { if (e.persisted) resync(); });
-document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") resync(); });
-handleHash();
+async function boot() {
+  if (!SC) { renderError("読み込みに失敗しました", ["電波のよい所で、ページを読みこみ直してください。"]); return; }
+  let got;
+  try { got = await loadConfigRaw(); } catch (e) { got = { raw: null, from: "error", error: e }; }
+  if (!got.raw) {
+    if (got.from === "preview-missing") renderError("プレビューする設定がありません", ["設定画面（admin.html）の「プレビュー」ボタンから開いてください。"]);
+    else renderError("読み込みに失敗しました", ["電波のよい所で、ページを読みこみ直してください。",
+      "（管理者の方へ：同じ場所に config.json があるか確認してください。パソコンでファイルを直接開いた場合は動きません。設定画面のプレビューを使ってください。）"]);
+    return;
+  }
+  const r = SC.normalizeConfig(got.raw);
+  r.warnings.forEach(w => { try { console.warn("[設定] " + w); } catch (e) {} });
+  if (!r.config) {
+    renderError("設定に誤りがあります", ["係の人に知らせてください。"].concat(r.errors.map(e => "・" + e)));
+    return;
+  }
+  CONFIG = r.config;
+  start();
+}
+boot();
 </script>
 </body>
 </html>

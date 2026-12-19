@@ -1,0 +1,615 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>スタンプラリー 設定画面</title>
+<style>
+:root{--ink:#1b2a4a;--ink2:#4a5672;--line:#cfd6e4;--bg:#f4f6fa;--card:#fff;--accent:#1f5fbf;--warn:#9a5b00;--err:#b3261e;--ok:#1f6b4a}
+*{box-sizing:border-box}
+body{margin:0;font-family:"Hiragino Kaku Gothic ProN","Yu Gothic","Meiryo",system-ui,sans-serif;color:var(--ink);background:var(--bg);line-height:1.6;font-size:16px}
+#editor{max-width:860px;margin:0 auto;padding:12px 14px 120px}
+h1{font-size:1.4rem;margin:8px 0 4px}
+h2{font-size:1.15rem;margin:0 0 10px}
+.lead{color:var(--ink2);margin:0 0 8px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin:14px 0}
+.row{display:grid;gap:4px;margin:10px 0}
+.row label,.lbl{font-weight:700;font-size:.95rem}
+.note{font-size:.85rem;color:var(--ink2);margin:2px 0}
+input[type=text],input[type=url],input[type=password],textarea{width:100%;font:inherit;padding:8px 10px;border:1px solid #9aa6bd;border-radius:8px;background:#fff;color:var(--ink)}
+textarea{min-height:60px;resize:vertical}
+input:focus-visible,textarea:focus-visible,button:focus-visible,summary:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.check{display:flex;gap:8px;align-items:flex-start;margin:8px 0;font-weight:700}
+.check input{width:20px;height:20px;margin-top:3px;flex:none}
+button{font:inherit;font-weight:700;border-radius:8px;border:1px solid #8b97ae;background:#fff;color:var(--ink);padding:8px 14px;min-height:42px;cursor:pointer}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+button.danger{color:var(--err);border-color:#e0a7a3}
+button.small{min-height:34px;padding:4px 10px;font-size:.88rem}
+button[disabled]{opacity:.5;cursor:not-allowed}
+.btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.notice{padding:10px 12px;border-radius:10px;margin:10px 0;font-weight:700}
+.notice.info{background:#e8f0fd;border:1px solid #9bb8ea}
+.notice.warn{background:#fff4dc;border:1px solid #e0b35c}
+.spot{border:1px solid var(--line);border-radius:10px;padding:12px;margin:12px 0;background:#fbfcfe}
+.spot-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.spot-head .num{width:30px;height:30px;border-radius:50%;background:var(--ink);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;flex:none}
+.spot-head .ttl{font-weight:800;flex:1;min-width:120px}
+.grid2{display:grid;gap:0 14px;grid-template-columns:1fr}
+@media(min-width:640px){.grid2{grid-template-columns:1fr 1fr}}
+.tokenrow{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.tokenrow code{font-size:1.05rem;background:#eef1f7;padding:4px 8px;border-radius:6px}
+.qrmini{width:96px;height:96px;flex:none;background:#fff;border:1px solid var(--line)}
+.spot-body{display:flex;gap:14px;flex-wrap:wrap}
+.spot-body .fields{flex:1;min-width:240px}
+.colors{display:flex;gap:16px;flex-wrap:wrap}
+.colors label{display:flex;flex-direction:column;gap:4px;font-weight:700;font-size:.9rem}
+.colors input[type=color]{width:64px;height:40px;border:1px solid #9aa6bd;border-radius:8px;padding:2px;background:#fff}
+.swatch{display:flex;gap:10px;align-items:center;margin-top:10px;flex-wrap:wrap}
+.swatch .sbtn{border-radius:10px;padding:8px 14px;font-weight:800;border:2px solid}
+#status{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:2px solid var(--line);padding:8px 14px;z-index:5}
+#status .in{max-width:860px;margin:0 auto}
+#status ul{margin:4px 0 6px;padding-left:1.2rem;max-height:22vh;overflow:auto}
+#status li.err{color:var(--err);font-weight:700}
+#status li.warn{color:var(--warn)}
+#status .okline{color:var(--ok);font-weight:700}
+details.help summary{cursor:pointer;font-weight:700}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+/* ---- 印刷用ポスター ---- */
+#posters{display:none}
+@media print{
+  @page{size:A4 portrait;margin:10mm}
+  body{background:#fff}
+  #editor,#status{display:none!important}
+  #posters{display:block}
+}
+.poster{width:190mm;height:276mm;page-break-after:always;break-after:page;display:flex;flex-direction:column;align-items:center;text-align:center;color:#111;overflow:hidden;font-family:"Hiragino Maru Gothic ProN","Hiragino Kaku Gothic ProN","Yu Gothic","Meiryo",sans-serif}
+.poster:last-child{page-break-after:auto;break-after:auto}
+.poster .band{width:100%;color:#fff;padding:5mm 6mm;border-radius:4mm;font-weight:800;font-size:15pt;line-height:1.35;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.poster .no{margin-top:7mm;font-size:20pt;font-weight:800}
+.poster .name{font-weight:800;line-height:1.2;margin-top:2mm;word-break:break-all}
+.poster .place{font-size:17pt;margin-top:2mm;font-weight:700}
+.poster .qr{width:118mm;height:118mm;margin-top:6mm}
+.poster .cap{font-size:14pt;font-weight:700;margin-top:4mm}
+.poster .kw{margin-top:6mm;border:1.2mm solid #111;border-radius:4mm;padding:3mm 8mm;font-size:24pt;font-weight:800;max-width:180mm;word-break:break-all}
+.poster .kw small{display:block;font-size:12pt;font-weight:700}
+.poster .foot{margin-top:auto;font-size:10.5pt;color:#333}
+.poster .how{font-size:13pt;text-align:left;margin-top:6mm;line-height:1.7}
+</style>
+</head>
+<body>
+<div id="editor">
+  <h1>スタンプラリー 設定画面</h1>
+  <p class="lead">ここで内容を決めて「config.json を保存」を押し、できたファイルを公開ページと同じ場所に置くと反映されます。くわしくは同じリポジトリの <b>docs/管理者の手引き.md</b> を見てください。</p>
+  <div id="notices"></div>
+
+  <section class="card" aria-labelledby="h-file">
+    <h2 id="h-file">はじめに：どの設定を編集しますか</h2>
+    <div class="btns">
+      <button type="button" id="btn-open">管理用控えファイルを開く</button>
+      <button type="button" id="btn-load-public">いま公開中の設定を読み込む</button>
+      <button type="button" id="btn-new" class="danger">新しく作る（入力中の内容は消えます）</button>
+      <input type="file" id="file-open" accept=".json,application/json" class="vh" tabindex="-1" aria-hidden="true">
+    </div>
+    <p class="note">入力した内容はこのブラウザに自動で一時保存されます。別のパソコンで続きを編集するときは「管理用控え」を保存して持っていってください。</p>
+  </section>
+
+  <section class="card" aria-labelledby="h-basic">
+    <h2 id="h-basic">1. 基本</h2>
+    <div class="row"><label for="f-title">題名（画面の一番上）</label><input type="text" id="f-title" data-bind="title" maxlength="60"></div>
+    <div class="row"><label for="f-subtitle">説明の一文（空欄なら「〇つのスポットをまわって、スタンプを集めよう！」）</label><input type="text" id="f-subtitle" data-bind="subtitle" maxlength="80"></div>
+    <div class="row"><label for="f-event">催しの名前（文中で使います。例：文化祭、オープンキャンパス）</label><input type="text" id="f-event" data-bind="eventName" maxlength="30"></div>
+    <div class="row">
+      <label for="f-skey">記録の保存名</label>
+      <div class="tokenrow"><input type="text" id="f-skey" data-bind="storageKey" maxlength="60" style="max-width:320px"><button type="button" class="small" id="btn-skey">新しくする</button></div>
+      <p class="note">参加者のスマホにスタンプを記録するときの名前です。前回と同じ名前だと前回の記録が残ってしまうので、催しごとに「新しくする」を押してください。</p>
+    </div>
+  </section>
+
+  <section class="card" aria-labelledby="h-color">
+    <h2 id="h-color">2. 配色</h2>
+    <div class="btns" id="presets"></div>
+    <div class="colors" style="margin-top:10px">
+      <label>メイン色（ボタン・スタンプ）<input type="color" data-bind="theme.main"></label>
+      <label>アクセント色<input type="color" data-bind="theme.accent"></label>
+      <label>文字・線の色<input type="color" data-bind="theme.ink"></label>
+      <label>背景色<input type="color" data-bind="theme.paper"></label>
+    </div>
+    <div class="swatch" id="swatch" aria-hidden="true"></div>
+  </section>
+
+  <section class="card" aria-labelledby="h-spots">
+    <h2 id="h-spots">3. スポット</h2>
+    <p class="note">スポットごとに「合言葉」と「QRコード」の両方でスタンプが押せます。QRコードの中身（トークン）は自動で作ります。</p>
+    <div id="spots"></div>
+    <button type="button" id="btn-add-spot">＋ スポットを追加</button>
+  </section>
+
+  <section class="card" aria-labelledby="h-mission">
+    <h2 id="h-mission">4. 最終ミッション（Googleフォーム）</h2>
+    <label class="check"><input type="checkbox" data-bind="mission.enabled">最終ミッションを使う（コンプリートにはフォームの送信も必要になります）</label>
+    <div id="mission-fields">
+      <div class="row"><label for="f-mname">ミッションの名前（例：感想文、アンケート）</label><input type="text" id="f-mname" data-bind="mission.name" maxlength="20"></div>
+      <div class="row"><label for="f-mdesc">説明（空欄なら「〈催しの名前〉の〈ミッションの名前〉をGoogleフォームで送るミッションです。」）</label><textarea id="f-mdesc" data-bind="mission.description" maxlength="300"></textarea></div>
+      <div class="row">
+        <label for="f-prefill">フォームのURL（「事前入力したURLを取得」で作ったURLを貼ると、参加番号の欄が自動で入るようになります）</label>
+        <div class="tokenrow"><input type="url" id="f-prefill" placeholder="https://docs.google.com/forms/d/e/…/viewform?…" style="flex:1;min-width:240px"><button type="button" class="small" id="btn-prefill">読み取る</button></div>
+        <details class="help"><summary>参加番号を自動で入れるには</summary>
+          <ol class="note">
+            <li>Googleフォームに「参加番号」の記述式の質問を作ります。</li>
+            <li>フォームの編集画面の︙メニューから「事前入力したURLを取得」を開き、参加番号の欄に <b>000000</b> と入れて「リンクを取得」→「リンクをコピー」。</li>
+            <li>そのURLを上の欄に貼って「読み取る」を押します。ほかの欄に入れた値は使いません。</li>
+          </ol>
+          <p class="note">ふつうのフォームのURL（…/viewform）を貼った場合は、参加者が参加番号を手で書く形になります。</p>
+        </details>
+      </div>
+      <div class="grid2">
+        <div class="row"><label for="f-murl">使うフォームのURL</label><input type="url" id="f-murl" data-bind="mission.formUrl"></div>
+        <div class="row"><label for="f-mentry">参加番号の欄のID（数字。なければ空欄）</label><input type="text" id="f-mentry" data-bind="mission.formPidEntry" inputmode="numeric" maxlength="15"></div>
+      </div>
+      <label class="check"><input type="checkbox" data-bind="mission.allowEarly">スタンプが全部そろう前でも、1つ以上あれば先にフォームへ進める</label>
+    </div>
+  </section>
+
+  <section class="card" aria-labelledby="h-finish">
+    <h2 id="h-finish">5. コンプリートと係員</h2>
+    <div class="row"><label for="f-show">コンプリート画面の案内（例：受付でこの画面を見せてください）</label><input type="text" id="f-show" data-bind="finish.showText" maxlength="60"></div>
+    <label class="check"><input type="checkbox" data-bind="finish.prize">景品を渡す（係員がPINで「お渡し済み」にするボタンを出す）</label>
+    <div class="row">
+      <label for="f-pin">係員PIN（4〜8桁の数字がおすすめ）</label>
+      <input type="text" id="f-pin" data-bind="staffPin" inputmode="numeric" maxlength="20" autocomplete="off" style="max-width:220px">
+      <p class="note">景品のお渡し・記録のリセットのときに係員が入力します。参加者に見られないようにしてください。</p>
+    </div>
+  </section>
+
+  <section class="card" aria-labelledby="h-pub">
+    <h2 id="h-pub">6. 公開とQRポスター</h2>
+    <div class="row">
+      <label for="f-url">公開ページのURL（QRコードの行き先）</label>
+      <input type="url" id="f-url" data-bind="publicUrl" placeholder="https://〇〇.github.io/〇〇/">
+      <p class="note">参加者が開くページ（index.html がある場所）のURLです。QRコードは「このURL#トークン」になります。</p>
+    </div>
+    <label class="check"><input type="checkbox" data-bind="hideSecrets">合言葉・QRのトークン・係員PINを、公開する config.json の中で見えにくくする（おすすめ）</label>
+    <p class="note">見えにくくすると、config.json からは元の文字を読み出せません。あとで編集するために「管理用控え」を必ず保存して、手元に保管してください（公開する場所には置かないでください）。完全に盗み見を防ぐものではありません。</p>
+    <label class="check"><input type="checkbox" data-bind="poster.keyword">ポスターに合言葉も書く</label>
+    <label class="check"><input type="checkbox" data-bind="poster.entry">入口用のポスター（参加ページのQR）も印刷する</label>
+    <div class="btns">
+      <button type="button" class="primary" id="btn-preview">プレビュー（参加者の画面を試す）</button>
+      <button type="button" class="primary" id="btn-save-public">config.json を保存</button>
+      <button type="button" id="btn-save-admin">管理用控えを保存</button>
+      <button type="button" id="btn-print">QRポスターを印刷</button>
+    </div>
+    <p class="note">プレビューは同じブラウザの別タブで開きます。プレビューで押したスタンプは本番の記録とは別に保存されます。</p>
+  </section>
+</div>
+
+<div id="status" role="region" aria-label="設定の点検結果"><div class="in" id="status-in"></div></div>
+<div id="posters" aria-hidden="true"></div>
+
+<script src="js/common.js"></script>
+<script src="vendor/qrcode.js"></script>
+<script>
+"use strict";
+const SC = window.StampCommon;
+const DRAFT_KEY = "stamprally:admin-draft";
+const PREVIEW_KEY = "stamprally:preview-config";
+const ADMIN_FORMAT = "stamp-rally-admin/1";
+const $ = (s, r) => (r || document).querySelector(s);
+const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
+function el(tag, props, ...kids) {
+  const n = document.createElement(tag);
+  for (const k in (props || {})) {
+    const v = props[k];
+    if (v == null || v === false) continue;
+    if (k === "class") n.className = v;
+    else if (k === "text") n.textContent = v;
+    else if (k.slice(0, 2) === "on") n.addEventListener(k.slice(2), v);
+    else n.setAttribute(k, v === true ? "" : v);
+  }
+  kids.flat().forEach(c => { if (c != null && c !== false) n.append(c.nodeType ? c : document.createTextNode(String(c))); });
+  return n;
+}
+const PRESETS = [
+  { name: "朱色", main: "#b32a17", accent: "#f0b429", ink: "#1b2a4a", paper: "#fbf1dc" },
+  { name: "青", main: "#1f5fbf", accent: "#ffcf3f", ink: "#14213d", paper: "#eef4fb" },
+  { name: "緑", main: "#1f7a4d", accent: "#f2c94c", ink: "#1d2b24", paper: "#eef6ef" },
+  { name: "紫", main: "#6a3fb5", accent: "#ffb84d", ink: "#231942", paper: "#f4effa" },
+  { name: "桃", main: "#c2185b", accent: "#ffd54f", ink: "#2b1a24", paper: "#fdf0f4" }
+];
+
+/* ---------- データ（管理用控えの形） ---------- */
+function defaultPublicUrl() {
+  try {
+    if (!/^https:$/.test(location.protocol)) return "";
+    return location.href.split("#")[0].split("?")[0].replace(/[^/]*$/, "");
+  } catch (e) { return ""; }
+}
+function nextSpotId(spots) {
+  const used = new Set(spots.map(s => s.id));
+  let n = spots.length + 1;
+  while (used.has("s" + n)) n++;
+  return "s" + n;
+}
+function newSpot(spots) {
+  return { id: nextSpotId(spots), name: "", place: "", hint: "", keywords: [], token: SC.genToken() };
+}
+function newModel() {
+  const m = {
+    format: ADMIN_FORMAT,
+    title: "スタンプラリー", subtitle: "", eventName: "文化祭",
+    storageKey: SC.genStorageKey(),
+    theme: Object.assign({}, SC.DEFAULTS.theme),
+    mission: Object.assign({}, SC.DEFAULTS.mission),
+    finish: Object.assign({}, SC.DEFAULTS.finish),
+    staffPin: "", salt: SC.genSalt(), hideSecrets: true, publicUrl: defaultPublicUrl(),
+    poster: { keyword: true, entry: true },
+    spots: []
+  };
+  for (let i = 0; i < 3; i++) m.spots.push(newSpot(m.spots));
+  return m;
+}
+const str = (v, max) => v == null ? "" : String(v).slice(0, max || 2000);
+const bool = (v, d) => v === undefined ? d : v === true;
+/* 読み込んだもの（控え／公開設定）を編集用の形にそろえる。戻り値 {model, lost} */
+function toModel(obj) {
+  const m = newModel();
+  let lost = false;
+  if (!obj || typeof obj !== "object") return { model: m, lost };
+  m.title = str(obj.title, 60) || m.title;
+  m.subtitle = str(obj.subtitle, 80);
+  m.eventName = str(obj.eventName, 30) || m.eventName;
+  if (/^[A-Za-z0-9_.:-]{1,60}$/.test(String(obj.storageKey || ""))) m.storageKey = obj.storageKey;
+  const th = obj.theme || {};
+  ["main", "accent", "ink", "paper"].forEach(k => { if (SC.isHexColor(th[k])) m.theme[k] = String(th[k]).toLowerCase(); });
+  const mi = obj.mission || {};
+  m.mission = { enabled: bool(mi.enabled, true), name: str(mi.name, 20) || "感想文", description: str(mi.description, 300),
+    formUrl: str(mi.formUrl), formPidEntry: str(mi.formPidEntry, 15), allowEarly: bool(mi.allowEarly, true) };
+  const fi = obj.finish || {};
+  m.finish = { showText: str(fi.showText, 60) || SC.DEFAULTS.finish.showText, prize: bool(fi.prize, true) };
+  if (/^[A-Za-z0-9]{8,64}$/.test(String(obj.salt || ""))) m.salt = obj.salt;
+  if (obj.staffPin != null) m.staffPin = str(obj.staffPin, 20);
+  else if (obj.staffPinHash) lost = true;
+  if (obj.format === ADMIN_FORMAT) {
+    m.hideSecrets = bool(obj.hideSecrets, true);
+    if (typeof obj.publicUrl === "string") m.publicUrl = obj.publicUrl;
+    const po = obj.poster || {};
+    m.poster = { keyword: bool(po.keyword, true), entry: bool(po.entry, true) };
+  } else {
+    m.hideSecrets = true; // 公開設定から読み込んだときは、保存時に見えにくくする（おすすめの形）
+  }
+  m.spots = [];
+  (Array.isArray(obj.spots) ? obj.spots : []).slice(0, SC.LIMITS.maxSpots).forEach(sp => {
+    if (!sp || typeof sp !== "object") return;
+    const s = newSpot(m.spots);
+    if (/^[A-Za-z0-9_-]{1,20}$/.test(String(sp.id || "")) && !m.spots.some(x => x.id === sp.id)) s.id = sp.id;
+    s.name = str(sp.name, 20); s.place = str(sp.place, 60); s.hint = str(sp.hint, 200);
+    const kws = sp.keywords != null ? sp.keywords : sp.keyword;
+    s.keywords = (Array.isArray(kws) ? kws : kws != null ? [kws] : []).map(k => str(k, 40)).filter(k => k.trim());
+    if (sp.keywordHashes && !s.keywords.length) lost = true;
+    if (sp.token && /^[A-Za-z0-9_-]{1,40}$/.test(String(sp.token).trim())) s.token = String(sp.token).trim().toLowerCase();
+    else if (sp.tokenHash) { lost = true; s.tokenLost = true; }
+    m.spots.push(s);
+  });
+  if (!m.spots.length) m.spots.push(newSpot(m.spots));
+  return { model: m, lost };
+}
+function forStorage(m) {
+  const o = JSON.parse(JSON.stringify(m));
+  o.spots.forEach(s => { delete s.tokenLost; });
+  return o;
+}
+
+let model = null;
+function saveDraft() { try { localStorage.setItem(DRAFT_KEY, JSON.stringify(m2draft())); } catch (e) {} }
+function m2draft() { return Object.assign(forStorage(model), { savedAt: Date.now() }); }
+
+/* ---------- 入力欄とデータを結ぶ ---------- */
+function getPath(o, p) { return p.split(".").reduce((a, k) => a == null ? a : a[k], o); }
+function setPath(o, p, v) { const ks = p.split("."); const last = ks.pop(); ks.reduce((a, k) => a[k], o)[last] = v; }
+function fillBound() {
+  $$("[data-bind]").forEach(n => {
+    const v = getPath(model, n.getAttribute("data-bind"));
+    if (n.type === "checkbox") n.checked = !!v; else n.value = v == null ? "" : v;
+  });
+  $("#mission-fields").hidden = !model.mission.enabled;
+}
+$$("[data-bind]").forEach(n => {
+  n.addEventListener("input", () => {
+    const p = n.getAttribute("data-bind");
+    setPath(model, p, n.type === "checkbox" ? n.checked : n.value);
+    if (p === "mission.enabled") $("#mission-fields").hidden = !model.mission.enabled;
+    if (p.startsWith("theme.")) renderSwatch();
+    if (p === "publicUrl" || p === "title") refreshQrMinis();
+    changed();
+  });
+  if (n.type === "checkbox") n.addEventListener("change", () => n.dispatchEvent(new Event("input")));
+});
+let vTimer = 0;
+function changed() { saveDraft(); clearTimeout(vTimer); vTimer = setTimeout(validate, 150); }
+
+/* ---------- 配色 ---------- */
+function renderPresets() {
+  const box = $("#presets");
+  box.textContent = "";
+  PRESETS.forEach(p => box.append(el("button", { type: "button", class: "small", style: "border-color:" + p.main + ";border-width:2px",
+    onclick: () => { model.theme = { main: p.main, accent: p.accent, ink: p.ink, paper: p.paper }; fillBound(); renderSwatch(); changed(); } },
+    el("span", { "aria-hidden": "true", style: "display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:6px;background:" + p.main }), p.name)));
+}
+function renderSwatch() {
+  const t = model.theme, sw = $("#swatch");
+  sw.textContent = "";
+  sw.style.background = t.paper; sw.style.padding = "10px"; sw.style.borderRadius = "10px";
+  sw.append(
+    el("span", { class: "sbtn", style: "background:" + t.main + ";color:#fff;border-color:" + t.ink, text: "QRコードを読み取る" }),
+    el("span", { class: "sbtn", style: "background:" + t.accent + ";color:" + t.ink + ";border-color:" + t.ink, text: "フォームを開く" }),
+    el("span", { style: "color:" + t.ink + ";font-weight:800", text: "文字の見え方" }));
+}
+
+/* ---------- QRコード ---------- */
+function qrSvg(text, opts) {
+  const qr = qrcode(0, "M");
+  qr.addData(text, "Byte");
+  qr.make();
+  const n = qr.getModuleCount(), m = 4, size = n + m * 2;
+  let d = "";
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qr.isDark(r, c)) d += "M" + (c + m) + " " + (r + m) + "h1v1h-1z";
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 " + size + " " + size);
+  svg.setAttribute("shape-rendering", "crispEdges");
+  if (opts && opts.cls) svg.setAttribute("class", opts.cls);
+  svg.setAttribute("role", "img");
+  svg.setAttribute("aria-label", (opts && opts.label) || "QRコード");
+  svg.innerHTML = '<rect width="' + size + '" height="' + size + '" fill="#fff"/><path fill="#000" d="' + d + '"/>';
+  return svg;
+}
+qrcode.stringToBytes = qrcode.stringToBytesFuncs["UTF-8"];
+function baseUrl() { return String(model.publicUrl || "").trim(); }
+function spotUrl(sp) { return baseUrl() + "#" + sp.token; }
+function refreshQrMinis() {
+  $$("[data-qrmini]").forEach(box => {
+    const sp = model.spots.find(s => s.id === box.getAttribute("data-qrmini"));
+    box.textContent = "";
+    if (sp && /^https:\/\//.test(baseUrl())) box.append(qrSvg(spotUrl(sp), { cls: "qrmini", label: sp.name + "のQRコード" }));
+    else box.append(el("p", { class: "note", text: "公開ページのURLを入れるとQRが出ます" }));
+  });
+}
+
+/* ---------- スポット ---------- */
+function renderSpots(focusId) {
+  const box = $("#spots");
+  box.textContent = "";
+  model.spots.forEach((sp, i) => {
+    const idp = "sp-" + sp.id + "-";
+    const bindTxt = (key, tag, attrs) => {
+      const n = el(tag, Object.assign({ id: idp + key }, attrs || {}));
+      n.value = key === "keywords" ? sp.keywords.join("\n") : sp[key];
+      n.addEventListener("input", () => {
+        if (key === "keywords") sp.keywords = n.value.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+        else sp[key] = n.value;
+        if (key === "name") ttl.textContent = n.value || "（名前未入力）";
+        changed();
+      });
+      return n;
+    };
+    const ttl = el("span", { class: "ttl", text: sp.name || "（名前未入力）" });
+    const tokenCode = el("code", { text: sp.token });
+    const head = el("div", { class: "spot-head" },
+      el("span", { class: "num", "aria-hidden": "true", text: String(i + 1) }), ttl,
+      el("button", { type: "button", class: "small", "aria-label": (i + 1) + "番を上へ", disabled: i === 0, onclick: () => moveSpot(i, -1), text: "↑" }),
+      el("button", { type: "button", class: "small", "aria-label": (i + 1) + "番を下へ", disabled: i === model.spots.length - 1, onclick: () => moveSpot(i, 1), text: "↓" }),
+      el("button", { type: "button", class: "small danger", disabled: model.spots.length <= 1, onclick: () => removeSpot(i), text: "削除" }));
+    const fields = el("div", { class: "fields" },
+      el("div", { class: "grid2" },
+        el("div", { class: "row" }, el("label", { for: idp + "name", text: "名前（スタンプにも入ります。8文字以内が見やすい）" }), bindTxt("name", "input", { type: "text", maxlength: "20" })),
+        el("div", { class: "row" }, el("label", { for: idp + "place", text: "場所" }), bindTxt("place", "input", { type: "text", maxlength: "60" }))),
+      el("div", { class: "row" }, el("label", { for: idp + "hint", text: "ヒント・説明（任意）" }), bindTxt("hint", "input", { type: "text", maxlength: "200" })),
+      el("div", { class: "row" }, el("label", { for: idp + "keywords", text: "合言葉（1行に1つ。読みがなでも受け付けたいときは2行目に書く）" }),
+        bindTxt("keywords", "textarea", { rows: "2" }),
+        el("p", { class: "note", text: "ひらがな・カタカナ、全角・半角、空白のちがいは区別しません。" })),
+      el("div", { class: "row" },
+        el("span", { class: "lbl", text: "QR用トークン" }),
+        el("div", { class: "tokenrow" }, tokenCode,
+          el("button", { type: "button", class: "small", onclick: () => {
+            if (!confirm("QRコードが変わるので、ポスターの印刷し直しが必要になります。作り直しますか？")) return;
+            sp.token = SC.genToken(); delete sp.tokenLost; tokenCode.textContent = sp.token; refreshQrMinis(); changed();
+          }, text: "作り直す" }),
+          el("a", { href: "#", onclick: e => { e.preventDefault(); openPreview(sp); }, text: "プレビューでこのQRを試す" })),
+        sp.tokenLost ? el("p", { class: "note", style: "color:#9a5b00;font-weight:700", text: "公開中のQRの中身は読み出せないため、新しいトークンにしました。ポスターを印刷し直してください。" }) : null));
+    box.append(el("div", { class: "spot", "data-spot": sp.id }, head,
+      el("div", { class: "spot-body" }, fields, el("div", { "data-qrmini": sp.id }))));
+  });
+  $("#btn-add-spot").disabled = model.spots.length >= SC.LIMITS.maxSpots;
+  refreshQrMinis();
+  if (focusId) { const f = $("#sp-" + focusId + "-name"); if (f) f.focus(); }
+}
+function moveSpot(i, d) {
+  const j = i + d;
+  if (j < 0 || j >= model.spots.length) return;
+  const a = model.spots; [a[i], a[j]] = [a[j], a[i]];
+  renderSpots(); changed();
+}
+function removeSpot(i) {
+  const sp = model.spots[i];
+  if (!confirm((i + 1) + "番「" + (sp.name || "名前未入力") + "」を削除しますか？")) return;
+  model.spots.splice(i, 1);
+  renderSpots(); changed();
+}
+$("#btn-add-spot").addEventListener("click", () => {
+  if (model.spots.length >= SC.LIMITS.maxSpots) return;
+  const s = newSpot(model.spots);
+  model.spots.push(s);
+  renderSpots(s.id); changed();
+});
+
+/* ---------- 事前入力URLの読み取り ---------- */
+$("#btn-prefill").addEventListener("click", () => {
+  const raw = $("#f-prefill").value.trim();
+  let u;
+  try { u = new URL(raw); } catch (e) { alert("URLとして読み取れませんでした。https:// から全部貼ってください。"); return; }
+  if (u.protocol !== "https:") { alert("https:// から始まるURLにしてください。"); return; }
+  const entries = [];
+  u.searchParams.forEach((v, k) => { const m = /^entry\.(\d+)$/.exec(k); if (m) entries.push({ id: m[1], v }); });
+  let pick = entries.find(e => /^0{4,}$/.test(e.v.trim())) || (entries.length === 1 ? entries[0] : null);
+  model.mission.formUrl = u.origin + u.pathname;
+  model.mission.formPidEntry = pick ? pick.id : "";
+  fillBound(); changed();
+  alert(pick ? "読み取りました。参加番号の欄のID：" + pick.id
+    : entries.length ? "参加番号の欄がどれか分かりませんでした。参加番号の欄に 000000 と入れたURLを貼ってください。（フォームのURLだけ入れました）"
+    : "フォームのURLを入れました。参加番号は参加者が手で書く形になります。");
+});
+
+/* ---------- 点検 ---------- */
+function publicConfig() { return SC.toPublicConfig(model, !!model.hideSecrets); }
+function check() {
+  const errors = [], warns = [];
+  const r = SC.normalizeConfig(publicConfig());
+  r.errors.forEach(e => errors.push(e));
+  r.warnings.filter(w => !/storageKey/.test(w)).forEach(w => warns.push(w));
+  if (!/^[A-Za-z0-9_.:-]{1,60}$/.test(model.storageKey)) errors.push("記録の保存名は半角英数字（と - _ . :）にしてください");
+  model.spots.forEach((s, i) => { if (!s.keywords.length) warns.push("スポット" + (i + 1) + "に合言葉がありません（QRだけで押す形になります）"); });
+  const seen = {};
+  model.spots.forEach((s, i) => s.keywords.forEach(k => {
+    const n = SC.norm(k); if (!n) return;
+    if (seen[n] != null && seen[n] !== i) warns.push("スポット" + (seen[n] + 1) + "と" + (i + 1) + "に同じ合言葉「" + k + "」があります");
+    else seen[n] = i;
+  }));
+  if (String(model.staffPin || "").trim() && !/^\d{4,8}$/.test(SC.normPin(model.staffPin))) warns.push("係員PINは4〜8桁の数字がおすすめです（スマホで入力しやすいため）");
+  if (!/^https:\/\/[^\s#]+$/.test(baseUrl())) warns.push("公開ページのURL（https://…）を入れないと、QRポスターを印刷できません");
+  if (model.mission.enabled && !model.mission.formUrl) warns.push("最終ミッションのフォームURLが空です（参加者には「フォーム準備中」と出ます）");
+  const t = model.theme;
+  if (SC.contrast(t.main, "#ffffff") < 4.5) warns.push("メイン色が明るすぎて、ボタンの白い文字が読みにくいかもしれません");
+  if (SC.contrast(t.ink, t.paper) < 4.5) warns.push("文字の色と背景色の差が小さく、読みにくいかもしれません");
+  if (SC.contrast(t.ink, t.accent) < 4.5) warns.push("アクセント色の上の文字が読みにくいかもしれません");
+  return { errors, warns };
+}
+function validate() {
+  const { errors, warns } = check();
+  const box = $("#status-in");
+  box.textContent = "";
+  if (!errors.length && !warns.length) box.append(el("p", { class: "okline", text: "点検OK：このまま保存できます" }));
+  else {
+    box.append(el("p", { class: "lbl", text: errors.length ? "直してください（" + errors.length + "件）" + (warns.length ? "・確認してください（" + warns.length + "件）" : "") : "確認してください（" + warns.length + "件）" }));
+    box.append(el("ul", null, errors.map(e => el("li", { class: "err", text: e })), warns.map(w => el("li", { class: "warn", text: w }))));
+  }
+  $("#btn-save-public").disabled = errors.length > 0;
+  $("#btn-preview").disabled = errors.length > 0;
+  return errors.length === 0;
+}
+
+/* ---------- 保存・プレビュー・印刷 ---------- */
+function download(name, obj) {
+  const blob = new Blob([JSON.stringify(obj, null, 2) + "\n"], { type: "application/json" });
+  const a = el("a", { href: URL.createObjectURL(blob), download: name });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+function openPreview(spot) {
+  if (!validate()) { alert("先に、画面の下に出ている「直してください」の項目を直してください。"); return; }
+  try { localStorage.setItem(PREVIEW_KEY, JSON.stringify(publicConfig())); } catch (e) { alert("このブラウザではプレビューを保存できませんでした。"); return; }
+  window.open("index.html?preview=1" + (spot ? "#" + encodeURIComponent(spot.token) : ""), "_blank", "noopener");
+}
+$("#btn-preview").addEventListener("click", () => openPreview(null));
+$("#btn-save-public").addEventListener("click", () => {
+  if (!validate()) return;
+  download("config.json", publicConfig());
+  if (model.hideSecrets) alert("config.json を保存しました。\nあとで編集できるように「管理用控えを保存」も押して、手元に保管してください。");
+});
+$("#btn-save-admin").addEventListener("click", () => {
+  download("stamprally-admin-" + model.storageKey.replace(/[^A-Za-z0-9_-]/g, "") + ".json", Object.assign(forStorage(model), { savedAt: Date.now() }));
+  alert("管理用控えを保存しました。合言葉・PINがそのまま入っているので、公開する場所（GitHubのリポジトリなど）には置かないでください。");
+});
+function posterPage(cls, kids) { return el("section", { class: "poster " + (cls || "") }, kids); }
+function band() { return el("div", { class: "band", style: "background:" + model.theme.main, text: model.title }); }
+$("#btn-print").addEventListener("click", () => {
+  const { errors } = check();
+  if (errors.length) { alert("先に、画面の下に出ている「直してください」の項目を直してください。"); return; }
+  if (!/^https:\/\/[^\s#]+$/.test(baseUrl())) { alert("公開ページのURL（https://…）を入れてください。"); return; }
+  const out = $("#posters");
+  out.textContent = "";
+  if (model.poster.entry) {
+    out.append(posterPage("entry", [band(),
+      el("div", { class: "name", style: "font-size:40pt;margin-top:10mm", text: "スタンプラリーに参加しよう！" }),
+      el("div", { class: "qr" }, qrSvg(baseUrl(), { label: "参加ページのQRコード" })),
+      el("div", { class: "cap", text: "スマホのカメラで読み取ってね" }),
+      el("ol", { class: "how" },
+        el("li", { text: "このQRコードで参加ページを開きます。" }),
+        el("li", { text: "各スポットのQRコードを、参加ページの「QRコードを読み取る」で読み取るか、合言葉を入力します。" }),
+        el("li", { text: model.spots.length + "つ集めて" + (model.mission.enabled ? "「" + model.mission.name + "」を送ると" : "") + "コンプリート！" })),
+      el("div", { class: "foot", text: baseUrl() })]));
+  }
+  model.spots.forEach((sp, i) => {
+    const len = Math.max(1, Array.from(sp.name).length);
+    const fs = Math.max(26, Math.min(64, Math.floor(480 / len)));
+    out.append(posterPage("", [band(),
+      el("div", { class: "no", text: "スポット " + (i + 1) + " / " + model.spots.length }),
+      el("div", { class: "name", style: "font-size:" + fs + "pt", text: sp.name }),
+      sp.place ? el("div", { class: "place", text: sp.place }) : null,
+      el("div", { class: "qr" }, qrSvg(spotUrl(sp), { label: sp.name + "のQRコード" })),
+      el("div", { class: "cap", text: "スタンプラリーの画面の「QRコードを読み取る」で読み取ってね" }),
+      model.poster.keyword && sp.keywords.length ? el("div", { class: "kw" }, el("small", { text: "読み取れないときは合言葉を入力" }), sp.keywords[0]) : null,
+      el("div", { class: "foot", text: "スマホのカメラで読み取ってもスタンプが押せます" })]));
+  });
+  setTimeout(() => window.print(), 50);
+});
+
+/* ---------- 読み込み ---------- */
+function setModel(m, note) {
+  model = m;
+  fillBound(); renderSwatch(); renderSpots(); validate(); saveDraft();
+  const nb = $("#notices");
+  nb.textContent = "";
+  if (note) nb.append(el("div", { class: "notice " + (note.kind || "info"), role: "status", text: note.text }));
+}
+function importObj(obj, label) {
+  const { model: m, lost } = toModel(obj);
+  setModel(m, lost
+    ? { kind: "warn", text: label + "を読み込みました。合言葉・QR・PINは見えにくくしてあるため元の文字を読み出せません。合言葉とPINを入れ直し、QRポスターも印刷し直してください（管理用控えがあれば、そちらを開くと元のまま編集できます）。" }
+    : { text: label + "を読み込みました。" });
+}
+$("#btn-open").addEventListener("click", () => $("#file-open").click());
+$("#file-open").addEventListener("change", () => {
+  const f = $("#file-open").files[0];
+  $("#file-open").value = "";
+  if (!f) return;
+  const rd = new FileReader();
+  rd.onload = () => {
+    try { importObj(JSON.parse(String(rd.result)), "「" + f.name + "」"); }
+    catch (e) { alert("JSONファイルとして読み取れませんでした。"); }
+  };
+  rd.readAsText(f, "utf-8");
+});
+async function loadPublic(quiet) {
+  try {
+    const res = await fetch("config.json", { cache: "no-cache" });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    importObj(await res.json(), "公開中の設定（config.json）");
+    return true;
+  } catch (e) {
+    if (!quiet) alert("公開中の設定（config.json）を読み込めませんでした。");
+    return false;
+  }
+}
+$("#btn-load-public").addEventListener("click", () => {
+  if (!confirm("入力中の内容を、公開中の設定に置きかえますか？")) return;
+  loadPublic(false);
+});
+$("#btn-new").addEventListener("click", () => {
+  if (!confirm("入力中の内容を消して、新しく作りますか？（必要なら先に「管理用控えを保存」してください）")) return;
+  setModel(newModel(), { text: "新しい設定を作りました。記録の保存名とQR用トークンは新しいものになっています。" });
+});
+$("#btn-skey").addEventListener("click", () => { model.storageKey = SC.genStorageKey(); fillBound(); changed(); });
+
+(async function init() {
+  renderPresets();
+  let draft = null;
+  try { draft = JSON.parse(localStorage.getItem(DRAFT_KEY) || "null"); } catch (e) { draft = null; }
+  if (draft && draft.format === ADMIN_FORMAT) {
+    setModel(toModel(draft).model, { text: "前回の入力の続きです（このブラウザに一時保存されていた内容）。" });
+    return;
+  }
+  if (await loadPublic(true)) return;
+  setModel(newModel(), { text: "新しい設定を作ります。" });
+})();
+</script>
+</body>
+</html>
